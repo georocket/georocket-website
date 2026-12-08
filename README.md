@@ -21,6 +21,18 @@ the static HTML pages.
 You may also run `gulp watch` to run a web server on <http://localhost:4000> and
 to watch for changes on the source files in the background.
 
+Publishing
+----------
+
+The website is published to GitHub Pages automatically by a GitHub Actions
+workflow (see `.github/workflows/deploy.yml`) whenever something is pushed to
+the `master` branch. Pull requests are built as well, but not deployed.
+
+The workflow builds the website with Gradle, uploads the `site` directory as
+an artifact and deploys it with the official `actions/deploy-pages` action.
+<https://georocket.io> is configured as a custom domain in the repository
+settings (Settings &rarr; Pages).
+
 Build Docker image
 ------------------
 
