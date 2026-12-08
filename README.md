@@ -1,4 +1,4 @@
-GeoRocket Website [![Build Status](https://travis-ci.org/georocket/georocket-website.svg?branch=master)](https://travis-ci.org/georocket/georocket-website)
+GeoRocket Website
 =================
 
 This is the source code of the GeoRocket website <https://georocket.io>.
@@ -14,8 +14,7 @@ This will perform a full build. The compiled website will be placed in the
     gulp
 
 Once the full build has succeeded it's sufficient to run `gulp` to just rebuild
-the static HTML pages. You only need to perform a full build again if you want
-to fetch the lastest documentation snapshots.
+the static HTML pages.
 
     gulp watch
 

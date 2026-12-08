@@ -16,17 +16,15 @@ const applySlugToPosts = require("./plugins/applySlugToPosts");
 const assetFile = require("./plugins/assetFile");
 const assets = require("metalsmith-assets");
 const branch = require("metalsmith-branch");
-const brotli = require("metalsmith-brotli");
 const collections = require("metalsmith-collections");
 const dateInFilename = require("metalsmith-date-in-filename");
 const define = require("metalsmith-define");
 const excerpts = require("metalsmith-excerpts");
-const gzip = require("metalsmith-gzip");
 const htmlMinifier = require("metalsmith-html-minifier");
 const markdown = require("metalsmith-markdown-remarkable");
 const paginate = require("metalsmith-paginate");
 const rename = require("./plugins/rename");
-const sass = require("metalsmith-sass");
+const sass = require("./plugins/sass");
 const setSitemapDate = require("./plugins/setSitemapDate");
 const setUrlAndId = require("./plugins/setUrlAndId");
 const sitemap = require("metalsmith-sitemap");
@@ -207,14 +205,6 @@ function build(done, dev) {
       }
     }))
 
-    // generate compressed files
-    .use(gzip())
-    .use(brotli({
-      brotli: {
-        mode: 1
-      }
-    }))
-
     // build site
     .build(done);
 }
@@ -230,7 +220,7 @@ function clean() {
 function watch() {
   // start web server
   let app = connect();
- 
+
   app.use(compress());
   app.use(serveStatic(paths.site, {
     "index": ["index.html", "index.htm"]

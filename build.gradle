@@ -1,28 +1,19 @@
 plugins {
-    id 'org.asciidoctor.convert' version '1.5.7'
-    id 'com.github.ben-manes.versions' version '0.17.0'
-    id "com.moowork.gulp" version "1.2.0"
-    id "com.moowork.node" version "1.2.0"
-    id "de.undercouch.download" version "3.3.0"
+    id 'org.asciidoctor.jvm.convert' version '3.3.2'
+    id 'com.github.ben-manes.versions' version '0.51.0'
+    id 'com.github.node-gradle.node' version '7.1.0'
 }
 
-apply plugin: 'org.asciidoctor.convert'
+import com.github.gradle.node.task.NodeTask
 
-import org.apache.tools.ant.filters.ConcatFilter
-
-ext {
-    docsSources = new File(buildDir, "docs-sources")
-    docs = new File(buildDir, "docs")
-    src = new File("src")
-    srcGen = new File(buildDir, "src-gen")
-    userDocsDest = new File(src, "docs/user-documentation")
-}
+def docsSources = layout.buildDirectory.dir("docs-sources")
+def docs = layout.buildDirectory.dir("docs")
+def srcGen = layout.buildDirectory.dir("src-gen")
+def asciidoctorOutput = layout.buildDirectory.dir("asciidoctor")
+def userDocsDest = file("src/docs/user-documentation")
 
 repositories {
     mavenCentral()
-    maven {
-        url "https://oss.sonatype.org/content/repositories/snapshots"
-    }
 }
 
 configurations {
@@ -39,10 +30,6 @@ configurations {
     }
 
     docs_1_3_0 {
-        transitive = false
-    }
-
-    docs_1_4_0 {
         transitive = false
     }
 }
@@ -67,36 +54,33 @@ dependencies {
     docs_1_3_0 "io.georocket:georocket-docs:1.3.0:sources"
     docs_1_3_0 "io.georocket:georocket-client-api:1.3.0:javadoc"
     docs_1_3_0 "io.georocket:georocket-server-api:1.3.0:javadoc"
-
-    // 1.4.0-SNAPSHOT
-    docs_1_4_0 "io.georocket:georocket-docs:1.4.0-SNAPSHOT:sources"
-    docs_1_4_0 "io.georocket:georocket-client-api:1.4.0-SNAPSHOT:javadoc"
-    docs_1_4_0 "io.georocket:georocket-server-api:1.4.0-SNAPSHOT:javadoc"
-}
-
-gulp {
-    colors = true
 }
 
 node {
-    version = new File(projectDir, ".tool-versions").text.split(/\s+/)[1]
+    // read node version from .tool-versions (used by asdf/mise)
+    version = new File(projectDir, ".tool-versions").readLines()
+            .find { it.startsWith("nodejs") }?.split(/\s+/)[1]
     download = true
 }
 
-task wrapper(type: Wrapper) {
-    gradleVersion = '4.8.1'
-}
-
 task extractDocs {
+    dependsOn configurations.docs_1_0_0, configurations.docs_1_1_0,
+            configurations.docs_1_2_0, configurations.docs_1_3_0
     doLast {
+        def docsSourcesDir = docsSources.get().asFile
+
+        // start from a clean directory so that no artifacts of previous
+        // builds remain (e.g. snapshot versions that are no longer
+        // available)
+        delete docsSourcesDir
+
         // extract each 'docs' artifact to a separate directory
         [configurations.docs_1_0_0, configurations.docs_1_1_0,
-        configurations.docs_1_2_0, configurations.docs_1_3_0,
-        configurations.docs_1_4_0].each { cfg ->
+        configurations.docs_1_2_0, configurations.docs_1_3_0].each { cfg ->
             cfg.resolvedConfiguration.resolvedArtifacts.each { artifact ->
                 copy {
                     from zipTree(artifact.file)
-                    into new File(new File(docsSources, artifact.name), artifact.moduleVersion.id.version)
+                    into new File(new File(docsSourcesDir, artifact.name), artifact.moduleVersion.id.version)
                 }
             }
         }
@@ -105,28 +89,32 @@ task extractDocs {
 
 task copyDocs(dependsOn: [extractDocs, asciidoctor]) {
     doLast {
+        def docsSourcesDir = docsSources.get().asFile
+        def docsDir = docs.get().asFile
+        def srcGenDir = srcGen.get().asFile
+
         // copy latest version of user documentation
         copy {
-            from new File(asciidoctor.outputDir, "html5/1.3.0")
-            into new File(srcGen, "georocket-docs-html")
+            from new File(asciidoctorOutput.get().asFile, "1.3.0")
+            into new File(srcGenDir, "georocket-docs-html")
         }
 
         // copy all versions of user documentation
         copy {
-            from new File(asciidoctor.outputDir, "html5")
-            into new File(srcGen, "georocket-docs-html")
+            from asciidoctorOutput.get().asFile
+            into new File(srcGenDir, "georocket-docs-html")
         }
 
         // copy client API
         copy {
-            from new File(docsSources, "georocket-client-api")
-            into new File(docs, "api/client")
+            from new File(docsSourcesDir, "georocket-client-api")
+            into new File(docsDir, "api/client")
         }
 
         // copy server API
         copy {
-            from new File(docsSources, "georocket-server-api")
-            into new File(docs, "api/server")
+            from new File(docsSourcesDir, "georocket-server-api")
+            into new File(docsDir, "api/server")
         }
     }
 }
@@ -134,7 +122,7 @@ task copyDocs(dependsOn: [extractDocs, asciidoctor]) {
 task prepareUserDocs(dependsOn: [copyDocs]) {
     doLast {
         copy {
-            from new File(srcGen, "georocket-docs-html")
+            from new File(srcGen.get().asFile, "georocket-docs-html")
             into userDocsDest
         }
     }
@@ -145,11 +133,17 @@ task cleanUserDocs(type: Delete) {
 }
 
 task cleanNodeModules(type: Delete) {
-    delete new File(projectDir, "node_modules")
+    delete file("node_modules")
 }
 
 asciidoctor {
-    sourceDir new File(docsSources, "georocket-docs")
+    sourceDir = docsSources.get().dir("georocket-docs").asFile
+    outputDir = asciidoctorOutput.get().asFile
+
+    // make sure image paths are generated relative to the source files
+    baseDirFollowsSourceDir()
+
+    // use custom Haml templates to generate HTML that fits into the website
     options template_dirs: ["${projectDir}/asciidoctor-backends"]
 
     resources {
@@ -163,9 +157,15 @@ asciidoctor {
     attributes "idprefix": "", "idseparator": "-"
 }
 
-asciidoctor.dependsOn(extractDocs)
+asciidoctor.dependsOn extractDocs
 
-gulp_build.dependsOn copyDocs, prepareUserDocs, npm_install
+tasks.register('gulp_build', NodeTask) {
+    group = 'build'
+    description = 'Builds the static website with gulp'
+    dependsOn 'npmInstall', copyDocs, prepareUserDocs
+    script = file("node_modules/gulp/bin/gulp.js")
+    args = ['build']
+}
 
 assemble.dependsOn gulp_build
 clean.dependsOn cleanUserDocs, cleanNodeModules
